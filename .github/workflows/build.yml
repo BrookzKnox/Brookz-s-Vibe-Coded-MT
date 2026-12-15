@@ -1,0 +1,54 @@
+name: build
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: install sdk parts
+        run: |
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+      - name: build apk
+        run: |
+          set -e
+          BT="$ANDROID_HOME/build-tools/34.0.0"
+          AJ="$ANDROID_HOME/platforms/android-34/android.jar"
+          mkdir -p build/classes build/dex
+          javac -source 17 -target 17 -Xlint:none \
+            -cp "$AJ" \
+            -d build/classes \
+            $(find src -name "*.java")
+          "$BT/d8" --lib "$AJ" \
+            --output build/dex \
+            $(find build/classes -name "*.class")
+          "$BT/aapt2" compile --dir res -o build/res.zip
+          "$BT/aapt2" link -o build/unsig.apk \
+            -I "$AJ" \
+            --manifest AndroidManifest.xml \
+            build/res.zip
+          cd build && zip -q unsig.apk dex/classes.dex && cd ..
+          keytool -genkey -keystore debug.keystore -alias debug \
+            -storepass android -keypass android \
+            -dname "CN=debug" -keyalg RSA -keysize 2048 -validity 10000
+          "$BT/apksigner" sign --ks debug.keystore \
+            --ks-pass pass:android --key-pass pass:android \
+            --out build/multitool.apk build/unsig.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: multitool-apk
+          path: build/multitool.apk

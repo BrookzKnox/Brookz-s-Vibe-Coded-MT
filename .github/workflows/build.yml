@@ -18,9 +18,11 @@ jobs:
 
       - uses: android-actions/setup-android@v3
 
-      - name: install sdk parts
+      - name: accept licenses and install sdk parts
         run: |
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          SDK="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDK" --licenses || true
+          yes | "$SDK" "platforms;android-34" "build-tools;34.0.0"
 
       - name: build apk
         run: |
